@@ -7,11 +7,88 @@ import { calculateAge } from '@/lib/utils/age'
 
 const openai = new OpenAI({
   apiKey: process.env.GEMINI_API_KEY,
-  baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/'
+  baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+  maxRetries: 1,
+  timeout: 20000
 })
 
 const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || 'gemini-3.1-flash-lite'
 
+const groq = process.env.GROQ_API_KEY
+  ? new OpenAI({
+      apiKey: process.env.GROQ_API_KEY,
+      baseURL: 'https://api.groq.com/openai/v1',
+      maxRetries: 1,
+      timeout: 30000
+    })
+  : null
+
+const GROQ_MODEL = process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b'
+
+async function createAICompletion(messages, providerState) {
+  const request = {
+    messages,
+    tools: TOOL_DEFINITIONS,
+    tool_choice: 'auto',
+    response_format: { type: 'json_object' }
+  }
+
+  if (!providerState.useGroq) {
+    try {
+      console.log('[AI] Using Gemini')
+
+      return await openai.chat.completions.create({
+        ...request,
+        model: CHAT_MODEL
+      })
+    } catch (error) {
+      console.warn('[AI] Gemini failed:', error.status)
+
+      const retryable =
+        [408, 429, 500, 502, 503, 504].includes(error.status) ||
+        ['APIConnectionError', 'APIConnectionTimeoutError'].includes(error.name)
+
+      if (!groq || !retryable) {
+        throw error
+      }
+
+      providerState.useGroq = true
+      console.log('[AI] Switching to Groq backup')
+    }
+  }
+
+  if (!groq) {
+    throw new Error('Groq API key is not configured')
+  }
+
+  console.log('[AI] Using Groq')
+
+  try {
+    const response = await groq.chat.completions.create({
+      model: GROQ_MODEL,
+      messages,
+      tools: TOOL_DEFINITIONS,
+      tool_choice: 'auto',
+      temperature: 0.2,
+      max_completion_tokens: 8192,
+      reasoning_effort: 'low',
+      parallel_tool_calls: false
+    })
+
+    console.log('[AI] Groq response received')
+    return response
+
+  } catch (error) {
+    console.error('[Groq Error]', {
+      status: error.status,
+      message: error.message,
+      code: error.code,
+      details: error.error
+    })
+
+    throw error
+  }
+}
 const encoder = new TextEncoder()
 
 function send(controller, obj) {
@@ -452,18 +529,16 @@ export async function POST(request) {
 
         let finalContent = null
         let loopMessages = [...messages]
+        const providerState = { useGroq: false }
         const MAX_TOOL_ROUNDS = 5
         const collectedUpdates = [] // accumulate modify_itinerary tool call args
         let generatedItinerary = null // capture generate_itinerary payload
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-          const response = await openai.chat.completions.create({
-            model: CHAT_MODEL,
-            messages: loopMessages,
-            tools: TOOL_DEFINITIONS,
-            tool_choice: 'auto',
-            response_format: { type: 'json_object' },
-          })
+          const response = await createAICompletion(
+            loopMessages,
+            providerState
+          )
 
           const aiMsg = response.choices[0]?.message
           if (!aiMsg) break
