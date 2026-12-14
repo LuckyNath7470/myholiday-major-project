@@ -17,11 +17,14 @@
     "next": "^16.2.4",
     "openai": "^6.32.0",
     "pg": "^8.20.0",
+    "qrcode": "^1.5.4",
+    "razorpay": "^2.9.8",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-leaflet": "^5.0.0",
     "react-markdown": "^10.1.0",
-    "recharts": "^3.8.1"
+    "recharts": "^3.8.1",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

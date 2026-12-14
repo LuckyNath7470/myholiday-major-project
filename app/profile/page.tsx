@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import CountrySelect from '@/components/ui/CountrySelect'
 import { supabase } from '@/lib/supabase/client'
+import { Crown, Sparkles, LockKeyhole, CheckCircle2 } from 'lucide-react'
 
 const LANGUAGES = ['English', 'Mandarin Chinese', 'Spanish', 'Hindi', 'Arabic', 'French', 'Bengali', 'Portuguese', 'Russian', 'Japanese', 'German', 'Korean', 'Malay', 'Tamil', 'Other']
 const DIETS = ['None', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Gluten-free']
@@ -22,7 +23,14 @@ export default function ProfilePage() {
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [isEditing, setIsEditing] = useState(false)
+  const [membership, setMembership] = useState<{
+  plan: string
+  isPremium: boolean
+  activatedAt: string | null
+} | null>(null)
 
+const [membershipLoading, setMembershipLoading] = useState(true)
+const [membershipError, setMembershipError] = useState(false)
   // Traveller form state
   const [tForm, setTForm] = useState({
     full_name: '', date_of_birth: '', nationality: '',
@@ -47,7 +55,24 @@ export default function ProfilePage() {
       setUser(user)
       const r = user.user_metadata?.role ?? ''
       setRole(r)
+      fetch('/api/premium/status', {
+  cache: 'no-store'
+})
+  .then(async (response) => {
+    if (!response.ok) {
+      throw new Error('Unable to load membership')
+    }
 
+    const data = await response.json()
+    setMembership(data)
+    setMembershipError(false)
+  })
+  .catch(() => {
+    setMembershipError(true)
+  })
+  .finally(() => {
+    setMembershipLoading(false)
+  })
       if (r === 'traveller') {
         const { data } = await supabase
           .from('traveller_profiles')
@@ -220,6 +245,23 @@ export default function ProfilePage() {
                   ? (tForm.full_name || oauthName || 'Traveller') 
                   : (guide?.full_name || oauthName || 'Tour Guide')}
              </h1>
+             {role === 'traveller' && !membershipLoading && membership && (
+  <div className="mt-3">
+
+    {membership.isPremium ? (
+      <span className="inline-flex items-center gap-2 rounded-full border border-[#D4A853] bg-gradient-to-r from-[#FFF3D6] to-[#F5E4C5] px-4 py-2 text-xs font-bold tracking-wide text-[#91652D] shadow-sm">
+        <Crown size={16} />
+        Premium Member
+      </span>
+    ) : (
+      <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-100 px-4 py-2 text-xs font-semibold text-gray-600">
+        <LockKeyhole size={14} />
+        Free Member
+      </span>
+    )}
+
+  </div>
+)}
              <p className="text-[13px] text-secondary mt-2 uppercase tracking-widest font-semibold">
                 Joined: {new Date(user?.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}
              </p>
@@ -261,6 +303,100 @@ export default function ProfilePage() {
         {/* ── ERROR & SUCCESS BANNER ── */}
         {error && <div className="mb-8 p-4 bg-error-bg border border-error/20 rounded-xl text-error text-sm font-medium">{error}</div>}
         {saved && <div className="mb-8 p-4 bg-[#ECFDF5] border border-[#059669]/20 rounded-xl text-[#059669] text-sm font-medium">{role === 'guide' ? 'Document updated successfully!' : 'Changes saved successfully!'}</div>}
+
+
+{/* Premium Membership Section */}
+
+{role === 'traveller' && (
+  <div className="mb-8 rounded-2xl border border-[#E8D7BE] bg-gradient-to-br from-[#FFFCF5] to-[#F5EBDD] p-6 sm:p-8">
+
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+
+      <div className="flex items-start gap-4">
+
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#B6824B]/15">
+          <Crown size={28} className="text-[#B6824B]" />
+        </div>
+
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest text-[#B6824B]">
+            MyHoliday Membership
+          </p>
+
+          {membershipLoading ? (
+            <p className="mt-3 text-sm text-gray-500">
+              Loading membership...
+            </p>
+          ) : membershipError || !membership ? (
+            <p className="mt-3 text-sm text-red-600">
+              Unable to load membership. Please refresh.
+            </p>
+          ) : membership.isPremium ? (
+            <>
+              <h2 className="mt-2 text-2xl font-bold text-charcoal">
+                Lifetime Premium
+              </h2>
+
+              <p className="mt-2 text-sm text-gray-600">
+                Enjoy full access to your personal AI travel planner.
+              </p>
+
+              {membership.activatedAt && (
+                <p className="mt-3 text-xs text-gray-500">
+                  Premium since{' '}
+                  {new Date(membership.activatedAt).toLocaleDateString(
+                    'en-IN',
+                    {
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric'
+                    }
+                  )}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <h2 className="mt-2 text-2xl font-bold text-charcoal">
+                Free Plan
+              </h2>
+
+              <p className="mt-2 text-sm text-gray-600">
+                Upgrade to unlock personalized AI itineraries
+                and smart travel planning.
+              </p>
+            </>
+          )}
+
+        </div>
+      </div>
+
+      {!membershipLoading && !membershipError && membership && (
+        <div className="shrink-0">
+
+          {membership.isPremium ? (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-[#B6824B]/40 bg-white px-5 py-3 text-sm font-bold text-[#91652D]">
+              <CheckCircle2 size={18} />
+              Membership Active
+            </div>
+          ) : (
+            <button
+              onClick={() => router.push('/destinations')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#B6824B] px-5 py-3.5 text-sm font-bold text-white shadow-md transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#9B6D3A] hover:shadow-lg active:scale-95"
+            >
+              <Sparkles size={18} />
+              Upgrade for ₹99
+            </button>
+          )}
+
+        </div>
+      )}
+
+    </div>
+
+  </div>
+)}
+
 
         {/* ── TRAVELLER VIEW ── */}
         {role === 'traveller' && (

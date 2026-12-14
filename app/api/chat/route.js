@@ -326,7 +326,50 @@ function extractJSON(raw) {
 }
 
 export async function POST(request) {
-  let { message, sessionId, destinationId, userId, itinerary, quizContext } = await request.json()
+
+  // Verify authenticated user
+  const supabase = await createSupabaseServerClient()
+
+  const {
+    data: { user },
+    error: authError
+  } = await supabase.auth.getUser()
+
+  if (authError || !user) {
+    return Response.json(
+      { error: 'Please log in first' },
+      { status: 401 }
+    )
+  }
+
+  // Check premium membership
+  const { data: membership, error: membershipError } =
+    await supabase
+      .from('premium_memberships')
+      .select('plan')
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+  if (membershipError) {
+    return Response.json(
+      { error: 'Unable to verify membership' },
+      { status: 500 }
+    )
+  }
+
+  if (membership?.plan !== 'premium') {
+    return Response.json(
+      {
+        error: 'Premium membership required',
+        code: 'PREMIUM_REQUIRED'
+      },
+      { status: 403 }
+    )
+  }
+
+  let { message, sessionId, destinationId, itinerary, quizContext } = await request.json()
+
+  const userId = user.id
 
   if (!message || !destinationId || !userId) {
     return Response.json({ error: 'Missing required fields' }, { status: 400 })
